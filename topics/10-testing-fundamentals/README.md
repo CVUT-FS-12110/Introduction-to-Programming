@@ -18,6 +18,7 @@
   a stav objektu.
 - Zachytit nalezenou chybu regresním testem.
 - Posoudit, co testy dokazují a co ne, zejména u kódu vygenerovaného AI.
+- Změřit čas běhu a napsat test s časovým limitem.
 
 ## Klíčová slova
 
@@ -40,14 +41,14 @@ K samostudiu slouží také
 
 ### Osnova
 
-1. Program, který nejde otestovat: oddělení logiky od vstupu a výstupu
-2. První test, čtení výpisu pytestu, Arrange–Act–Assert
-3. Odkud se bere očekávaná hodnota (testovací orákulum)
-4. Běžné, hraniční a chybové případy, `pytest.raises`, `pytest.approx`,
-   parametrizace
-5. Nalezená chyba a regresní test
-6. Testy, kterými projde i špatný kód; testy jako zadání pro AI
-7. Test se souborem (`tmp_path`), stav objektu a fixture (podle času)
+1. Od `assert` k pytestu: první testovací soubor, čtení výpisu selhání
+2. Arrange–Act–Assert
+3. Hraniční případy a desetinná čísla (`pytest.approx`)
+4. Výjimky jako součást zadání (`pytest.raises`, vlastní výjimka)
+5. Hledání chyby: regresní test a parametrizace
+6. Třída, stav objektu a fixture (`@pytest.fixture`, `tmp_path`)
+7. Testy prošly, kód je špatně; testy jako zadání pro AI
+8. Měření času a test s časovým limitem
 
 ## Domácí příprava
 

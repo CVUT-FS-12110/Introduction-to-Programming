@@ -1,4 +1,4 @@
-"""Průměr čísel: logika oddělená od vstupu a výstupu."""
+"""Průměr a čtení čísel ze souboru (část 3 a 6)."""
 
 from pathlib import Path
 
@@ -9,13 +9,8 @@ def average(numbers: list[float]) -> float:
     Raises ValueError if numbers is empty.
     """
     if not numbers:
-        raise ValueError("average of an empty list is undefined")
+        raise ValueError("Cannot compute average of empty list")
     return sum(numbers) / len(numbers)
-
-
-def read_numbers(count: int) -> list[float]:
-    """Read count numbers from the user, one per line."""
-    return [float(input(f"Value #{i}: ")) for i in range(1, count + 1)]
 
 
 def read_numbers_from_file(path: Path) -> list[float]:
@@ -27,12 +22,3 @@ def read_numbers_from_file(path: Path) -> list[float]:
             if line:
                 numbers.append(float(line))
     return numbers
-
-
-def main() -> None:
-    numbers = read_numbers(5)
-    print("Average value:", average(numbers))
-
-
-if __name__ == "__main__":
-    main()

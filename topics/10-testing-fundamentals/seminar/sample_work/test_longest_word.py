@@ -1,4 +1,4 @@
-"""Testy pro longest_word.py — zpevněná sada."""
+"""Testy pro longest_word.py — část 7 (slabé testy a zalátané díry)."""
 
 import pytest
 

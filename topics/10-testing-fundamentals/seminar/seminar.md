@@ -5,213 +5,151 @@ co je na programování těžké: napsat kód je levné, ale **vědět, co má k
 dělat, a ověřit, že to dělá**, zůstává na vás. Test je způsob, jak to
 zapsat tak, aby to šlo kdykoli znovu spustit.
 
-Společně projdeme cestu od programu, který otestovat nejde, přes první
-testy v pytestu až k situaci, kdy všechny testy projdou, a kód je přesto
-špatně. Právě ta poslední situace je v době AI nejdůležitější.
-
-Kód ze společného průchodu je ve složce [`sample_work/`](sample_work/)
-ve stavu, ve kterém skončí na konci hodiny.
-
-Na 90 minut jsou určeny části 1–7. Návodné úkoly označené *na místě*
-se řeší během hodiny, ostatní jsou *doma* k procvičení. Části 8 a 9 jsou
-pro případ, že zbyde čas, jinak slouží k samostudiu.
+Projdeme stejnou cestu jako [výkladový notebook](../lecture/testing-fundamentals.ipynb),
+jen rychleji a ve vlastním editoru místo v notebooku: od `assert` přes
+pytest, hraniční případy, výjimky a třídy k fixturám, parametrizaci
+a nakonec k měření času. Kód ze společného průchodu je ve složce
+[`sample_work/`](sample_work/) ve stavu, ve kterém skončí na konci hodiny.
 
 ## Co byste měli po společném průchodu umět
 
-- oddělit logiku programu od vstupu a výstupu tak, aby šla testovat,
-- napsat test podle vzoru Arrange–Act–Assert a spustit ho pytestem,
+- napsat test s `assert`, uložit ho do souboru `test_*.py` a spustit pytestem,
 - přečíst výpis selhání a rozhodnout, zda je špatně test, nebo kód,
-- odvodit očekávanou hodnotu ze zadání, ne ze spuštění kódu,
-- vybrat běžné, hraniční a chybové případy a zapsat je parametrizací,
-- zachytit nalezenou chybu regresním testem,
+- strukturovat test podle vzoru Arrange–Act–Assert,
+- navrhnout běžné, hraniční a chybové případy a porovnávat desetinná čísla
+  s tolerancí,
+- otestovat výjimky pomocí `pytest.raises`,
+- zachytit nalezenou chybu regresním testem a zapsat případy parametrizací,
+- otestovat třídu včetně změn jejího stavu a použít fixture,
 - poznat slabé testy a vysvětlit, proč je AI splní doslova, a zadání přesto ne,
-- použít `tmp_path` a fixture pro testy se souborem a stavem objektu.
+- změřit čas běhu, napsat test s časovým limitem a vědět, proč je nestabilní.
 
 ---
 
-## 0. Příprava
+## 1. Od `assert` k pytestu
 
-Pytest je externí knihovna, instaluje se jako v tématu o knihovnách:
-
-```powershell
-python -m pip install pytest
-```
-
-Pracujeme v jedné nové složce. Testy spouštíme příkazem
-
-```powershell
-python -m pytest
-```
-
-Pytest sám najde soubory `test_*.py` a v nich funkce `test_*`. Nic dalšího
-registrovat nemusíme.
-
----
-
-## 1. Program, který nejde otestovat
-
-Ve druhém týdnu jste psali program na průměr pěti čísel
-([zadání](../../02-algorithm-design-basics/lab/average_value.md)):
+Python má klíčové slovo `assert`: když podmínka neplatí, program skončí
+chybou `AssertionError`. Uložte jako `calculator.py`:
 
 ```python
-N = 5
-total = 0
+def add(a: float, b: float) -> float:
+    """Return the sum of two numbers."""
+    return a + b
 
-print(f"Enter {N} numbers:")
 
-for i in range(1, N + 1):
-    x = float(input(f"Value #{i}: "))
-    total = total + x
+def multiply(a: float, b: float) -> float:
+    """Return the product of two numbers."""
+    return a * b
 
-average = total / N
-print("Average value:", average)
+
+def divide(a: float, b: float) -> float:
+    """Return a divided by b. Raises ValueError if b is zero."""
+    if b == 0:
+        raise ValueError("Cannot divide by zero!")
+    return a / b
 ```
 
-Zkuste si odpovědět: jak by vypadal test tohoto programu? Test by musel
-pět hodnot *zadat z klávesnice* a výsledek *přečíst z obrazovky*. Výpočet je
-propletený se vstupem a výstupem, a proto se k němu test nedostane.
-
-Řešení není nový nástroj, ale jiné rozdělení programu. Logiku přesuneme
-do funkce, která **dostane data jako argument a vrátí výsledek**. Vstup
-a výstup zůstanou stranou:
+Zkuste v interaktivním Pythonu:
 
 ```python
-def average(numbers: list[float]) -> float:
-    """Return the arithmetic mean of numbers."""
-    return sum(numbers) / len(numbers)
-
-
-def read_numbers(count: int) -> list[float]:
-    return [float(input(f"Value #{i}: ")) for i in range(1, count + 1)]
-
-
-def main() -> None:
-    numbers = read_numbers(5)
-    print("Average value:", average(numbers))
-
-
-if __name__ == "__main__":
-    main()
+>>> from calculator import add
+>>> assert add(2, 3) == 5
+>>> assert add(2, 2) == 5
+AssertionError
 ```
 
-Program se chová navenek stejně, ale funkce `average` je teď samostatná:
-dá se zavolat z jiného souboru, s libovolnými daty a bez klávesnice.
-
-Tohle je nejdůležitější dovednost celé hodiny. Většina programů, které
-jste letos napsali, se dá otestovat až po tomto kroku.
-
-### Návodný úkol (na místě)
-
-Vezměte program na převod teplot
-([zadání](../../02-algorithm-design-basics/lab/temperature_conversion.md))
-a rozdělte ho stejně: funkce `to_fahrenheit(celsius)`, funkce
-`to_kelvin(celsius)` a `main()`, které se stará o `input()` a `print()`.
-
----
-
-## 2. První test a čtení výsledku
-
-Do souboru `test_average.py` napíšeme první test:
+Druhý `assert` spadne, ale neřekne proč. Přesně tohle za nás dělá
+**pytest**: asserty sesbírá, spustí a u selhání ukáže, co se porovnávalo.
+Nainstalujte ho (`python -m pip install pytest`) a uložte `test_calculator.py`:
 
 ```python
-from average import average
+from calculator import add
 
 
-def test_average_of_five_numbers():
-    numbers = [2, 4, 6, 8, 10]  # Arrange: připrav data
-    result = average(numbers)  # Act: zavolej testovanou funkci
-    assert result == 6  # Assert: ověř výsledek
+def test_add_positive_numbers():
+    assert add(2, 3) == 5
+
+
+def test_add_negative_numbers():
+    assert add(-1, -1) == -2
+
+
+def test_add_wrong_expectation():
+    assert add(2, 2) == 5  # úmyslně špatně
 ```
 
-Tři komentáře označují vzor **Arrange–Act–Assert**. Když test selže, hned
-víme, ve které části hledat.
-
-Spusťte `python -m pytest`. Pak očekávanou hodnotu úmyslně změňte na `7`
-a spusťte znovu. Výpis si přečtěte celý:
+Pytest sám najde soubory `test_*.py` a v nich funkce `test_*`. Spusťte
+`python -m pytest -v` a výpis si přečtěte celý:
 
 ```text
-    def test_average_of_five_numbers():
-        numbers = [2, 4, 6, 8, 10]
-        result = average(numbers)
->       assert result == 7
-E       assert 6.0 == 7
+    def test_add_wrong_expectation():
+>       assert add(2, 2) == 5
+E       assert 4 == 5
+E        +  where 4 = add(2, 2)
 ```
 
-Pytest ukáže řádek, kde se porovnání nepovedlo, a obě hodnoty. Nemusíme
-psát vlastní chybové zprávy.
+Pytest ukáže řádek, obě hodnoty i to, odkud se vzaly. Pak otázka, která
+je důležitější než pytest: **kdo má pravdu, test, nebo kód?** Tady zjevně
+kód. V praxi to zjevné nebývá a právě tohle rozhodnutí za vás nikdo
+neudělá. Kdo opraví test podle kódu, jen aby prošel, ověřil tím pouze,
+že kód dělá to, co dělá. Očekávaná hodnota musí přijít **odjinud než ze
+spuštění kódu**: ze zadání nebo z ručního výpočtu. Na slajdech se tomu
+říká testovací orákulum.
 
-Teď ta důležitější otázka: **kdo má pravdu, test, nebo kód?** Tady je
-chyba zjevně v testu. V praxi to zjevné nebývá a právě tohle rozhodnutí
-za vás nikdo neudělá. Kdo opraví test podle kódu, jen aby prošel, ověřil
-tím pouze, že kód dělá to, co dělá.
+### Jak testy v projektu leží
 
-### Návodný úkol (doma)
+V reálném projektu testy žijí vedle kódu:
 
-Napište první test pro `to_fahrenheit`: při 100 °C má vyjít 212. Zkuste
-test záměrně rozbít a přečtěte si výpis.
+```text
+my_project/
+├── calculator.py
+├── stats.py
+└── tests/
+    ├── test_calculator.py
+    └── test_stats.py
+```
+
+Dnes pro jednoduchost necháme vše v jedné složce. Přepínače, které budete
+používat nejčastěji:
+
+| Příkaz | Co dělá |
+| --- | --- |
+| `python -m pytest` | spustí všechny testy ve složce a podsložkách |
+| `python -m pytest -v` | vypíše název každého testu |
+| `python -m pytest test_calculator.py` | jen jeden soubor |
+| `python -m pytest -k add` | jen testy, které mají v názvu `add` |
+| `python -m pytest -x` | zastaví se po prvním selhání |
 
 ---
 
-## 3. Odkud se bere očekávaná hodnota
+## 2. Arrange–Act–Assert
 
-Představte si, že jste funkci `average` přepsali ve spěchu a nechali v ní
-původní konstantu:
-
-```python
-def average(numbers):
-    return sum(numbers) / 5
-```
-
-Potřebujete test, tak funkci spustíte, vidíte `average([1, 2, 3])` →
-`1.2` a napíšete:
+Test má tři kroky: připravit data, zavolat funkci, ověřit výsledek.
+Komentáře nejsou povinné, ale ze začátku pomáhají:
 
 ```python
-def test_average_of_three():
-    assert average([1, 2, 3]) == 1.2  # opsáno z výstupu programu
+def test_total_price_with_quantity():
+    # Arrange: připrav data
+    unit_price = 50
+    quantity = 3
+
+    # Act: zavolej testovanou funkci
+    total = multiply(unit_price, quantity)
+
+    # Assert: ověř výsledek
+    assert total == 150
 ```
 
-Test projde. Chyba se stala součástí testu a od této chvíle ji test
-**chrání** před opravou: kdo funkci opraví, tomu test spadne.
-
-Očekávaná hodnota musí přijít **odjinud než z testovaného kódu**: ze
-zadání, z ručního výpočtu (1 + 2 + 3 = 6, 6 / 3 = 2), z tabulek nebo
-z nezávislého výpočtu. Na slajdech se tomuto zdroji správné odpovědi
-říká **testovací orákulum**.
-
-Totéž platí dvojnásob, když testy generuje AI ke kódu, který už existuje.
-Model nezná vaše zadání, zná jen kód, a tak do testů opíše jeho chování,
-včetně chyb. K tomu se vrátíme v části 7.
-
-### Návodný úkol (doma)
-
-Pro `to_kelvin` napište tři testy s hodnotami, které spočítáte ručně
-nebo víte z fyziky (např. 0 °C, −273,15 °C). Teprve potom funkci spusťte.
-Pokud test selže o nepatrný zlomek (např. `273.15000000000003`), není to
-chyba ve výpočtu; vysvětlení a nástroj najdete v části 4.
+Když test selže, hned víte, ve které části hledat. Každý test ověřuje
+jednu věc a jeho název říká, co se očekává.
 
 ---
 
-## 4. Které případy testovat
+## 3. Hraniční případy a desetinná čísla
 
-Jeden test na běžná data nestačí. Slajdy rozdělují vstupy do tří skupin,
-projdeme je na `average`.
-
-**Běžné**: obvyklá data, test z části 2.
-
-**Hraniční**: kraje toho, co má smysl.
-
-```python
-def test_average_of_single_number_is_that_number():
-    assert average([7]) == 7
-
-
-def test_average_of_negative_numbers():
-    assert average([-2, -4]) == -3
-```
-
-**Chybové**: co má funkce udělat s nesmyslným vstupem. Průměr prázdného
-seznamu není definovaný. Tohle rozhodnutí patří do zadání (docstringu)
-a test ho ověřuje stejně jako návratovou hodnotu:
+Napsat test na běžný vstup je snadné. Skutečná hodnota testování je v tom,
+že vás nutí přemýšlet o situacích, na které byste jinak zapomněli.
+Uložte jako `stats.py`:
 
 ```python
 def average(numbers: list[float]) -> float:
@@ -220,75 +158,156 @@ def average(numbers: list[float]) -> float:
     Raises ValueError if numbers is empty.
     """
     if not numbers:
-        raise ValueError("average of an empty list is undefined")
+        raise ValueError("Cannot compute average of empty list")
     return sum(numbers) / len(numbers)
 ```
+
+Při testování jakékoli funkce se ptejte:
+
+| Otázka | Příklad pro `average` |
+| --- | --- |
+| Co když je vstup prázdný? | `[]` |
+| Co když má jen jeden prvek? | `[42]` |
+| Co s nulami a zápornými čísly? | `[0, 0, 0]`, `[-1, -2, -3]` |
+| Co na hranici podmínky? | u známek přesně 90, přesně 0 |
+| Co s desetinnými čísly? | `[0.1, 0.2, 0.3]` |
+
+Testy pak přirozeně rozdělíte do tří skupin:
 
 ```python
 import pytest
 
+from stats import average
 
-def test_average_of_empty_list_raises_value_error():
+
+# --- běžné případy ---
+
+def test_average_basic():
+    assert average([1, 2, 3, 4, 5]) == 3.0
+
+
+# --- hraniční případy ---
+
+def test_average_single_element():
+    assert average([42]) == 42.0
+
+
+def test_average_negative_numbers():
+    assert average([-1, -2, -3]) == -2.0
+
+
+def test_average_with_zeros():
+    assert average([0, 0, 0]) == 0.0
+
+
+# --- chybové případy ---
+
+def test_average_empty_list_raises():
     with pytest.raises(ValueError, match="empty"):
         average([])
 ```
 
-Bez vlastní kontroly by funkce spadla na `ZeroDivisionError`. Test musí
-chtít **konkrétní** výjimku, ne „nějakou chybu“.
-
 ### Desetinná čísla
 
 ```python
-def test_average_of_floats():
-    assert average([0.1, 0.2, 0.4]) == 0.7 / 3
+>>> 0.1 + 0.2 == 0.3
+False
+>>> 0.1 + 0.2
+0.30000000000000004
 ```
 
-Tenhle test může selhat, přestože je matematicky správně: součet
-`0.1 + 0.2 + 0.4` není v binární reprezentaci přesně `0.7`. Pro
-desetinná čísla porovnáváme s tolerancí:
+Počítač ukládá desetinná čísla dvojkově a `0.1` v ní přesně zapsat nejde,
+podobně jako 1/3 v desítkové soustavě. Test `average([0.1, 0.2, 0.3]) == 0.2`
+proto může selhat, přestože je matematicky správně. Pro desetinná čísla
+porovnáváme s tolerancí:
 
 ```python
-def test_average_of_floats_uses_tolerance():
-    assert average([0.1, 0.2, 0.4]) == pytest.approx(0.7 / 3)
+def test_average_float_inputs():
+    assert average([0.1, 0.2, 0.3]) == pytest.approx(0.2)
 ```
 
-### Tabulka případů: parametrizace
-
-Pět podobných testů se liší jen daty. Pytest umí zapsat jeden test
-a tabulku případů:
-
-```python
-@pytest.mark.parametrize(
-    "numbers, expected",
-    [
-        ([2, 4, 6, 8, 10], 6),  # běžný případ
-        ([7], 7),  # jeden prvek
-        ([-2, -4], -3),  # záporná čísla
-        ([0, 0, 0], 0),  # samé nuly
-        ([1, 2], 1.5),  # neceločíselný výsledek
-    ],
-)
-def test_average_cases(numbers, expected):
-    assert average(numbers) == expected
-```
-
-Každý řádek pytest spustí a vypíše zvlášť. Tabulka má ještě jednu výhodu:
-je na ní **vidět, co chybí**. Každý řádek zastupuje jednu skupinu vstupů,
-které se mají chovat stejně (na slajdech „ekvivalenční třída“). Když
-některá skupina řádek nemá, není otestovaná.
-
-### Návodný úkol (na místě)
-
-Funkce `max_of_three(a, b, c)` vrací největší ze tří čísel. Sestavte pro
-ni tabulku případů: nejdřív si na papír napište skupiny vstupů (všechna
-různá, dvě stejná, všechna stejná, záporná, nuly), a teprve pak je
-přepište do `parametrize`.
+Pravidlo: vrací-li funkce `float`, porovnávejte přes `pytest.approx`.
 
 ---
 
-## 5. Nalezená chyba se zachytí regresním testem
+## 4. Výjimky jsou součást zadání
 
-Následující funkce vypadá v pořádku a na běžná slova funguje:
+Když docstring říká „Raises ValueError if b is zero“, je to slib, který
+funkce dává. Testujeme ho stejně jako návratovou hodnotu. Tři stupně:
+
+```python
+import pytest
+
+from calculator import divide
+
+
+def test_divide_by_zero_raises():
+    """Stačí typ výjimky."""
+    with pytest.raises(ValueError):
+        divide(10, 0)
+
+
+def test_divide_by_zero_message():
+    """match ověří i text zprávy (je to regulární výraz)."""
+    with pytest.raises(ValueError, match="divide by zero"):
+        divide(10, 0)
+
+
+def test_divide_valid_input_no_exception():
+    """Důležité je i to, že na platném vstupu výjimka NENÍ."""
+    assert divide(10, 2) == 5.0
+```
+
+Test musí chtít **konkrétní** výjimku. Kdyby `divide` kontrolu neměla,
+spadla by na `ZeroDivisionError` a test s `ValueError` by správně selhal:
+funkce neplní, co slibuje.
+
+### Vlastní výjimka
+
+V reálném kódu si často definujeme vlastní typ výjimky, aby bylo jasné,
+co selhalo. Uložte jako `validator.py`:
+
+```python
+class ValidationError(Exception):
+    """Raised when an input value is out of the allowed range."""
+
+    def __init__(self, field: str, message: str):
+        self.field = field
+        self.message = message
+        super().__init__(f"{field}: {message}")
+
+
+def validate_age(age: int) -> int:
+    """Return age if it is between 0 and 150, otherwise raise ValidationError."""
+    if age < 0:
+        raise ValidationError("age", "must be non-negative")
+    if age > 150:
+        raise ValidationError("age", "unreasonably high value")
+    return age
+```
+
+Přes `as` se dostaneme k objektu výjimky a jejím atributům:
+
+```python
+def test_negative_age_exception_details():
+    with pytest.raises(ValidationError) as exc_info:
+        validate_age(-5)
+
+    assert exc_info.value.field == "age"
+    assert "non-negative" in exc_info.value.message
+
+
+def test_boundary_ages_are_valid():
+    assert validate_age(0) == 0
+    assert validate_age(150) == 150
+```
+
+---
+
+## 5. Hledání chyby: regresní test a parametrizace
+
+Následující funkce vypadá v pořádku a na běžná slova funguje. Uložte jako
+`palindrome.py`:
 
 ```python
 def is_palindrome(text: str) -> bool:
@@ -303,7 +322,7 @@ def is_palindrome(text: str) -> bool:
 Porovnejte docstring s kódem. Slibuje, že na velikosti písmen nezáleží,
 kód s ní ale nic nedělá. Postup ze slajdů:
 
-1. **Chybu zopakujeme testem** (na slajdech „reprodukujeme“).
+1. **Chybu zopakujeme testem** (na slajdech „reprodukujeme“):
 
    ```python
    def test_is_palindrome_ignores_letter_case():
@@ -313,10 +332,15 @@ kód s ní ale nic nedělá. Postup ze slajdů:
 2. **Ověříme, že test na starém kódu selže.** Pokud by prošel, netestuje
    to, co si myslíme.
 3. **Opravíme funkci**: `cleaned = text.replace(" ", "").lower()`.
-4. **Test necháme v souboru.** Až někdo funkci za půl roku přepíše, chyba se
-   nevrátí nepozorovaně.
+4. **Test necháme v souboru.** Až někdo funkci za půl roku přepíše, chyba
+   se nevrátí nepozorovaně. Takovému testu se říká regresní.
 
-Zbylé případy zapíšeme tabulkou:
+Všimněte si `is True` místo `== True`: funkce má vracet skutečný `bool`.
+
+### Parametrizace: tabulka případů
+
+Zbylé případy by byly pět skoro stejných testů. Pytest umí zapsat jeden
+test a tabulku dat:
 
 ```python
 @pytest.mark.parametrize(
@@ -324,29 +348,138 @@ Zbylé případy zapíšeme tabulkou:
     [
         ("racecar", True),
         ("hello", False),
-        ("a", True),
-        ("", True),
-        ("nurses run", True),
+        ("a", True),  # jeden znak
+        ("", True),  # prázdný řetězec
+        ("nurses run", True),  # mezery se ignorují
+        ("A man a plan a canal Panama", True),  # velikost písmen
     ],
 )
 def test_is_palindrome_cases(text, expected):
     assert is_palindrome(text) is expected
 ```
 
-Všimněte si `is True` místo `== True`: funkce má vracet skutečný `bool`,
-ne jen „něco pravdivého“.
-
-### Návodný úkol (doma)
-
-Co má `is_palindrome` vrátit pro `"A man, a plan, a canal: Panama"`?
-Docstring o interpunkci mlčí. Rozhodněte, doplňte větu do docstringu
-a napište test. Teprve potom upravte kód.
+Každý řádek pytest spustí a vypíše zvlášť (`-v` ukáže
+`test_is_palindrome_cases[racecar-True]`). Tabulka má ještě jednu výhodu:
+je na ní **vidět, co chybí**. Každý řádek zastupuje jednu skupinu vstupů,
+které se mají chovat stejně (na slajdech „ekvivalenční třída“). Skupina
+bez řádku není otestovaná.
 
 ---
 
-## 6. Testy prošly, kód je špatně
+## 6. Třída, stav objektu a fixture
 
-Teď to nejdůležitější. Zadání:
+U třídy netestujeme jen návratovou hodnotu, ale i **změnu stavu**. Uložte
+jako `bank_account.py`:
+
+```python
+class BankAccount:
+    """A bank account with deposits and withdrawals."""
+
+    def __init__(self, owner: str, balance: float = 0.0):
+        if balance < 0:
+            raise ValueError("initial balance cannot be negative")
+        self.owner = owner
+        self.balance = balance
+
+    def deposit(self, amount: float) -> None:
+        """Add amount to the balance. Raises ValueError if amount is not positive."""
+        if amount <= 0:
+            raise ValueError("deposit amount must be positive")
+        self.balance += amount
+
+    def withdraw(self, amount: float) -> None:
+        """Remove amount from the balance.
+
+        Raises ValueError if amount is not positive or exceeds the balance.
+        """
+        if amount <= 0:
+            raise ValueError("withdrawal amount must be positive")
+        if amount > self.balance:
+            raise ValueError("insufficient funds")
+        self.balance -= amount
+```
+
+Testy se přirozeně člení podle toho, co ověřují: vytvoření objektu,
+každá metoda zvlášť (běžné chování, hranice, chyby), kombinace operací.
+Každý test si vytváří **vlastní objekt**, aby na sobě testy nezávisely:
+
+```python
+def test_deposit_increases_balance():
+    account = BankAccount("Alice", balance=100)
+    account.deposit(50)
+    assert account.balance == 150
+
+
+def test_withdraw_more_than_balance_raises():
+    account = BankAccount("Alice", balance=100)
+    with pytest.raises(ValueError, match="insufficient"):
+        account.withdraw(100.01)
+    assert account.balance == 100  # stav se po chybě nezměnil
+```
+
+### Fixture
+
+Řádek `account = BankAccount("Alice", balance=100)` se opakuje v každém
+testu. **Fixture** je funkce označená `@pytest.fixture`, která připraví
+objekt; pytest ji zavolá sám a výsledek předá testu podle názvu argumentu:
+
+```python
+@pytest.fixture
+def funded_account():
+    """Každý test dostane nový účet se zůstatkem 100."""
+    return BankAccount("Alice", balance=100)
+
+
+def test_deposit_increases_balance(funded_account):
+    funded_account.deposit(50)
+    assert funded_account.balance == 150
+
+
+def test_withdraw_entire_balance_leaves_zero(funded_account):
+    funded_account.withdraw(100)
+    assert funded_account.balance == 0
+```
+
+Pytest fixture zavolá **pro každý test znovu**, takže test o vkladu
+neovlivní test o výběru. Fixture pojmenujte popisně; její název se
+objeví ve výpisu selhání.
+
+### Fixture, kterou dostanete zadarmo: `tmp_path`
+
+Když test potřebuje soubor, nechceme ho vytvářet ručně ani nechávat na
+disku. Pytest má vestavěnou fixture `tmp_path`: dočasnou složku, kterou
+po testu uklidí. Do `stats.py` přidejte:
+
+```python
+from pathlib import Path
+
+
+def read_numbers_from_file(path: Path) -> list[float]:
+    """Read numbers from a text file, one per line. Blank lines are skipped."""
+    numbers = []
+    with open(path, encoding="utf-8") as file:
+        for line in file:
+            line = line.strip()
+            if line:
+                numbers.append(float(line))
+    return numbers
+```
+
+```python
+def test_read_numbers_from_file(tmp_path):
+    data_file = tmp_path / "numbers.txt"
+    data_file.write_text("1\n2\n\n3\n", encoding="utf-8")
+
+    assert read_numbers_from_file(data_file) == [1, 2, 3]
+```
+
+Test si **sám připraví vstup** a nezávisí na tom, co leží na disku.
+
+---
+
+## 7. Testy prošly, kód je špatně
+
+Teď to nejdůležitější pro práci s AI. Zadání:
 
 ```python
 def find_longest_word(sentence: str) -> str:
@@ -369,8 +502,7 @@ def test_longest_word_is_last_of_three():
 ```
 
 a poslal je AI s pokynem *„napiš funkci, která projde těmito testy“*.
-Zkuste před dalším čtením odhadnout, jaká nejkratší funkce oběma testy
-projde.
+Zkuste odhadnout, jaká nejkratší funkce oběma testy projde.
 
 ```python
 def find_longest_word(sentence):
@@ -380,8 +512,7 @@ def find_longest_word(sentence):
 Vrací poslední slovo. Oba testy projdou, protože v obou je nejdelší slovo
 náhodou poslední. Takhle hloupou funkci vám AI typicky nedá, ale princip
 platí: **model se snaží projít vašimi testy, ne splnit váš záměr.** Co
-v testech není, to není zadáno. Ze zadání psaného slovy si model vybere
-nejjednodušší výklad, který testy pustí.
+v testech není, to není zadáno.
 
 Testy mají díry. Společně je zalátáme; u každého nového testu řekněte
 nahlas, jakou díru zavírá:
@@ -404,53 +535,13 @@ def test_empty_sentence_raises_value_error():
         find_longest_word("")
 ```
 
-Každá věta docstringu má teď svůj test. To je smysl rčení ze slajdů
-„testy jsou spustitelná specifikace“, tedy zadání, které se dá spustit:
-kdo píše testy, rozhoduje, co program dělá.
+Každá věta docstringu má teď svůj test. Kdo píše testy, rozhoduje, co
+program dělá.
 
-Na cvičení si tuto situaci vyzkoušíte z druhé strany: dostanete slabé
-testy a budete hledat kód, který jimi projde a je přesto špatně.
-
-### Návodný úkol (na místě)
-
-Pošlete AI všech šest testů (bez docstringu) a nechte ji napsat funkci.
-Spusťte testy. Pokud něco neprošlo, rozhodněte: je špatně test, nebo kód?
-Pokud prošlo vše, zkuste vymyslet vstup, na kterém funkce přesto selže,
-a přidejte test.
-
----
-
-## 7. Když AI testuje AI
-
-Opačná situace: kód už existuje a chceme k němu testy. Vezměte **chybnou**
-verzi `find_longest_word` z části 6, odstraňte docstring a požádejte AI:
-*„Napiš pytest testy pro tuto funkci.“*
-
-Typický výsledek vypadá takto:
-
-```python
-def test_single_word():
-    assert find_longest_word("hello") == "hello"
-
-
-def test_returns_last_word():
-    assert find_longest_word("the quick brown fox") == "fox"
-```
-
-Testy prošly na první pokus. A přitom druhý test **potvrzuje chybu**:
-nejdelší slova jsou `quick` a `brown`, správná odpověď podle zadání je
-`quick`. Model neznal zadání, viděl jen kód, a tak popsal, co kód dělá.
-Je to ověřování v kruhu: kód a testy mají stejný zdroj a vzájemně se
-potvrzují.
-
-Teď dejte AI stejný kód **i s docstringem** a zopakujte prosbu. Testy
-budou jiné a část z nich na chybném kódu selže. Rozdíl nedělá model, ale
-zadání, které jste mu dali.
-
-Totéž platí pro nejběžnější situaci: když si necháte jedním dotazem
-vygenerovat funkci **i** testy k ní. Oba výstupy mají stejný zdroj
-a stejné nepochopení zadání, takže prošlé testy neověřují nic.
-
+Opačný směr je stejně zrádný: když necháte AI napsat testy k hotovému
+kódu bez zadání, model popíše, co kód dělá, včetně chyb, a testy projdou
+na první pokus. A když si necháte jedním dotazem vygenerovat funkci
+**i** testy, mají oba výstupy stejný zdroj a stejné nepochopení zadání.
 Z toho plyne, kde AI při testování skutečně pomáhá:
 
 | Co | AI | Vy |
@@ -461,103 +552,94 @@ Z toho plyne, kde AI při testování skutečně pomáhá:
 | Rozhodnout, zda je špatně test, nebo kód | ne | vždy vy |
 | Napsat kód k hotovým testům | ano | spustit testy a přečíst výsledek |
 
-### Návodný úkol (doma)
-
-Zeptejte se AI, jaké hraniční případy chybí ve vaší tabulce pro
-`max_of_three` z části 4. Každý návrh posuďte: dává smysl? Už ho pokrývá
-jiný řádek? Co má být výsledkem? Přidejte jen ty, které jste schválili.
+Na cvičení si tuto situaci vyzkoušíte z druhé strany: dostanete slabé
+testy a budete hledat kód, který jimi projde a je přesto špatně.
 
 ---
 
-## 8. Test se souborem: `tmp_path` (pokud zbyde čas)
+## 8. Měření času
 
-Vraťme se k průměru. V tématu o souborech jste četli data ze souboru;
-přidáme funkci, která načte čísla po řádcích:
+Zatím jsme testovali, **co** funkce vrátí. Někdy nás zajímá i **jak
+rychle**. Uložte jako `sorting.py`:
 
 ```python
-from pathlib import Path
+def bubble_sort(data: list) -> list:
+    """Sort using bubble sort (slow for large inputs)."""
+    arr = data.copy()
+    n = len(arr)
+    for i in range(n):
+        for j in range(0, n - i - 1):
+            if arr[j] > arr[j + 1]:
+                arr[j], arr[j + 1] = arr[j + 1], arr[j]
+    return arr
 
 
-def read_numbers_from_file(path: Path) -> list[float]:
-    """Read numbers from a text file, one per line. Blank lines are skipped."""
-    numbers = []
-    with open(path, encoding="utf-8") as file:
-        for line in file:
-            line = line.strip()
-            if line:
-                numbers.append(float(line))
-    return numbers
+def builtin_sort(data: list) -> list:
+    """Sort using Python's built-in sorted()."""
+    return sorted(data)
 ```
 
-Test potřebuje soubor. Nechceme ho vytvářet ručně ani ho nechávat na
-disku. Pytest nabízí **fixture** `tmp_path`: test ji dostane jako
-argument a je to dočasná složka, kterou pytest po testu uklidí.
+Nejjednodušší měření je `time.perf_counter`: čas před, čas po, rozdíl.
+Uložte jako `measure_sorting.py` a spusťte:
 
 ```python
-def test_read_numbers_from_file(tmp_path):
-    data_file = tmp_path / "numbers.txt"
-    data_file.write_text("1\n2\n\n3\n", encoding="utf-8")
+import random
+import time
 
-    assert read_numbers_from_file(data_file) == [1, 2, 3]
+from sorting import bubble_sort, builtin_sort
+
+random.seed(42)  # pevný seed: pokaždé stejná data
+data = [random.randint(0, 10000) for _ in range(5000)]
+
+start = time.perf_counter()
+result_bubble = bubble_sort(data)
+bubble_time = time.perf_counter() - start
+
+start = time.perf_counter()
+result_builtin = builtin_sort(data)
+builtin_time = time.perf_counter() - start
+
+assert result_bubble == result_builtin  # oba musí dát totéž
+print(f"bubble sort: {bubble_time:.3f} s, sorted(): {builtin_time:.6f} s")
 ```
 
-Test si **sám připraví vstup**, nezávisí na tom, co leží na disku, a dá
-se spustit v libovolném pořadí s ostatními. Tomu slajdy říkají izolace
-testů.
-
-Všimněte si, že `average` jsme vůbec nemuseli upravovat. Zdroj dat
-(klávesnice, soubor) je oddělený od výpočtu a obě části se testují
-zvlášť.
-
-### Návodný úkol (doma)
-
-Napište test pro prázdný soubor. Co má funkce vrátit? Co se stane, když
-tento výsledek předáme do `average`? Je to správné chování, nebo chybí
-další kontrola?
-
----
-
-## 9. Stav objektu a vlastní fixture (pokud zbyde čas)
-
-U třídy netestujeme jen návratovou hodnotu, ale i **změnu stavu**. Vezmeme
-třídu `BankAccount` z výkladového notebooku (`deposit`, `withdraw`,
-kontrola záporných částek a nedostatečného zůstatku).
-
-Každý test potřebuje nový účet. Místo opakování `BankAccount("Alice",
-balance=100)` si napíšeme vlastní fixture:
+Nejdřív se ptejte na správnost (oba výsledky se shodují), teprve pak
+na rychlost. Z měření jde udělat test, který **selže, když je funkce
+pomalejší, než smí být**:
 
 ```python
+import random
+import time
+
 import pytest
 
-from bank_account import BankAccount
+from sorting import builtin_sort
 
 
 @pytest.fixture
-def funded_account():
-    return BankAccount("Alice", balance=100)
+def random_data():
+    random.seed(42)
+    return [random.randint(0, 10000) for _ in range(5000)]
 
 
-def test_deposit_increases_balance(funded_account):
-    funded_account.deposit(50)
-    assert funded_account.balance == 150
+def test_builtin_sort_is_fast(random_data):
+    start = time.perf_counter()
+    result = builtin_sort(random_data)
+    elapsed = time.perf_counter() - start
 
-
-def test_withdraw_more_than_balance_raises(funded_account):
-    with pytest.raises(ValueError, match="insufficient"):
-        funded_account.withdraw(100.01)
-    assert funded_account.balance == 100
+    assert result == sorted(random_data)
+    assert elapsed < 0.5, f"trvalo {elapsed:.3f} s, limit je 0.5 s"
 ```
 
-Pytest fixture zavolá pro každý test znovu, takže test o vkladu
-neovlivní test o výběru. Poslední test ověřuje dvě věci najednou:
-že výběr selže **a** že se zůstatek přitom nezměnil. Chybový stav nemá
-objekt poškodit.
+Zkuste limit dočasně změnit na `0.000001` a sledujte, jak test selže
+a co vypíše. Pytest navíc měří každý test sám:
+`python -m pytest --durations=3` vypíše tři nejpomalejší testy.
 
-### Návodný úkol (doma)
-
-Napište test hranice: výběr přesně celého zůstatku má projít a zůstatek
-má být 0. Pak zkuste test přepsat tak, aby použil `funded_account`,
-a vysvětlete, proč tenhle test fixture nepotřebuje měnit.
+**Pozor:** čas běhu závisí na počítači, na tom, co na něm zrovna běží,
+i na náhodě. Časový test proto dostává **velkorysý limit** (tady 0,5 s
+na něco, co trvá milisekundy) a slouží jako pojistka proti výraznému
+zpomalení, ne jako přesné měření. Test, který na stejném kódu jednou
+projde a jednou ne, je horší než žádný.
 
 ---
 
@@ -565,15 +647,18 @@ a vysvětlete, proč tenhle test fixture nepotřebuje měnit.
 
 Pracovní postup, který si odnášíte:
 
-1. Logiku oddělte od vstupu a výstupu. Bez toho se nedá testovat.
-2. Očekávanou hodnotu určete **dřív**, než kód spustíte.
-3. Vyberte běžné, hraniční a chybové případy a zapište je tabulkou.
-4. Každou nalezenou chybu zachyťte regresním testem.
-5. Když testy prošly, zeptejte se: jaký špatný kód by jimi taky prošel?
+1. Test je `assert` v souboru `test_*.py`; pytest ho najde a při selhání
+   ukáže obě hodnoty.
+2. Očekávanou hodnotu určete **dřív**, než kód spustíte; při selhání
+   rozhodněte, zda je špatně test, nebo kód.
+3. Ke každé funkci: běžné, hraniční a chybové případy; `approx` na
+   desetinná čísla, `raises` na výjimky.
+4. Nalezenou chybu zachyťte regresním testem; podobné případy zapište
+   parametrizací.
+5. U tříd testujte změnu stavu; opakovanou přípravu dejte do fixture.
+6. Když testy prošly, zeptejte se: jaký špatný kód by jimi taky prošel?
+7. Rychlost měřte až po správnosti a s velkorysým limitem.
 
 A k AI: model splní testy, které mu dáte, a popíše kód, který mu dáte.
 Zadání, očekávané hodnoty a rozhodnutí při selhání jsou vaše práce.
 Proto se učíte testovat.
-
-Na cvičení budete slabé testy cíleně prolamovat a pak v nich látat díry.
-Vezměte si s sebou otázku z bodu 5.
