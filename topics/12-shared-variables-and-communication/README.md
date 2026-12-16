@@ -27,11 +27,12 @@ Komentované příklady a další podklady budou doplněny.
 
 ## Domácí příprava
 
-Zadání bude doplněno.
+Bez domácí přípravy.
 
 ## Cvičení
 
-Zadání bude doplněno.
+Opakování před zkouškou: společně projdeme
+[shrnutí nejdůležitější látky semestru](../../exam/opakovani.md).
 
 ## Zdroje
 
