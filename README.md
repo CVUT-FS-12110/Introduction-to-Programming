@@ -15,4 +15,4 @@
 1. [Analýza výstupů programu (profiling)](topics/11-program-profiling/README.md)
 1. [Sdílené proměnné a komunikace mezi částmi programu](topics/12-shared-variables-and-communication/README.md)
 
-
+kratky navod ku sputeniu programu
