@@ -15,4 +15,13 @@
 1. [Analýza výstupů programu (profiling)](topics/11-program-profiling/README.md)
 1. [Sdílené proměnné a komunikace mezi částmi programu](topics/12-shared-variables-and-communication/README.md)
 
+## Spuštění programu
 
+1. Otevřete terminál ve složce projektu.
+2. Spusťte příkaz:
+
+```bash
+python app.py
+```
+
+3. Zadejte své jméno a potvrďte klávesou Enter.
