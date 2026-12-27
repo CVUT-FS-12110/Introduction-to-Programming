@@ -1,3 +1,3 @@
-input = name("Zadej své jméno: ")
-
-print("Hello, World!")
+name = input("Zadej své jméno: ")
+greeting = f"Ahoj, {name}!"
+print(greeting)
